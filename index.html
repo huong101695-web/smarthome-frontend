@@ -1,0 +1,355 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Smart Home - Nhom 8</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        background: #eef2f7;
+        margin: 0;
+        padding: 25px;
+        color: #263244;
+    }
+
+    .container {
+        max-width: 850px;
+        margin: auto;
+    }
+
+    h1, .subtitle {
+        text-align: center;
+    }
+
+    .subtitle {
+        color: #777;
+    }
+
+    .cards {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 15px;
+        margin-top: 25px;
+    }
+
+    .card {
+        background: white;
+        border-radius: 14px;
+        padding: 25px;
+        text-align: center;
+        box-shadow: 0 3px 12px #0001;
+    }
+
+    .value {
+        font-size: 36px;
+        font-weight: bold;
+        margin-top: 15px;
+    }
+
+    .blue {
+        color: #1686cf;
+    }
+
+    .orange {
+        color: #ef8524;
+    }
+
+    .section {
+        background: white;
+        border-radius: 14px;
+        margin-top: 20px;
+        padding: 25px;
+        box-shadow: 0 3px 12px #0001;
+    }
+
+    button {
+        border: none;
+        border-radius: 8px;
+        padding: 13px 25px;
+        font-size: 16px;
+        color: white;
+        cursor: pointer;
+        margin: 5px;
+    }
+
+    .on {
+        background: #16a34a;
+    }
+
+    .off {
+        background: #dc3545;
+    }
+
+    .status {
+        text-align: center;
+        font-weight: bold;
+        color: #777;
+    }
+
+    @media (max-width: 500px) {
+        .cards {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>🏠 SMART HOME</h1>
+    <p class="subtitle">HE THONG NHA THONG MINH - NHOM 8</p>
+
+    <p class="status" id="status">Dang ket noi...</p>
+
+    <!-- HIEN THI CAM BIEN -->
+    <div class="cards">
+
+        <div class="card">
+            <h3>🌡️ Nhiet do</h3>
+            <div class="value orange" id="temperature">--</div>
+        </div>
+
+        <div class="card">
+            <h3>💧 Do am</h3>
+            <div class="value blue" id="humidity">--</div>
+        </div>
+
+    </div>
+
+    <!-- DIEU KHIEN LED -->
+    <div class="section" style="text-align:center">
+
+        <h2>💡 DIEU KHIEN DEN</h2>
+
+        <h3 id="ledState">Trang thai: --</h3>
+
+        <button class="on" onclick="controlLED(1)">
+            BAT DEN
+        </button>
+
+        <button class="off" onclick="controlLED(0)">
+            TAT DEN
+        </button>
+
+    </div>
+
+    <!-- BIEU DO LICH SU -->
+    <div class="section">
+
+        <h2>📈 LICH SU CAM BIEN</h2>
+
+        <canvas id="sensorChart"></canvas>
+
+    </div>
+
+    <p class="subtitle" id="updated">
+        Chua co du lieu
+    </p>
+
+</div>
+
+<script>
+
+// Dia chi Flask Backend tren may tinh
+const API = "https://smarthome-backend-dxe6.onrender.com";
+
+let chart;
+
+// 1. LAY DU LIEU MOI NHAT
+async function loadData() {
+
+    try {
+        const response = await fetch(API + "/api/latest");
+
+        if (!response.ok) throw new Error("API error");
+
+        const data = await response.json();
+
+        document.getElementById("temperature").innerText =
+            data.temperature == null
+            ? "--"
+            : data.temperature + "°C";
+
+        document.getElementById("humidity").innerText =
+            data.humidity == null
+            ? "--"
+            : data.humidity + "%";
+
+        document.getElementById("ledState").innerText =
+            data.led == null
+            ? "Trang thai: --"
+            : data.led === 1
+              ? "Trang thai: ON"
+              : "Trang thai: OFF";
+
+        if (data.timestamp) {
+
+            const time = new Date(data.timestamp);
+            const age = Date.now() - time.getTime();
+
+            document.getElementById("status").innerText =
+                age >= 0 && age < 15000
+                ? "ESP8266: ONLINE"
+                : "Du lieu cu - kiem tra ESP";
+
+            document.getElementById("updated").innerText =
+                "Cap nhat: " + time.toLocaleString("vi-VN");
+
+        } else {
+            document.getElementById("status").innerText =
+                "Chua co du lieu";
+        }
+
+    } catch (error) {
+
+        document.getElementById("status").innerText =
+            "Khong ket noi duoc Backend";
+    }
+}
+
+
+// 2. BAT TAT LED
+
+async function controlLED(state) {
+
+    // Yeu cau nhap ma dieu khien
+    const key = prompt("Nhap ma dieu khien LED:");
+
+    if (!key) {
+        return;
+    }
+
+    try {
+        const response = await fetch(API + "/api/led", {
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json",
+                "X-API-Key": key
+            },
+
+            body: JSON.stringify({
+                state: state
+            })
+        });
+
+        const result = await response.json();
+
+        if (response.status === 401) {
+            alert("Sai ma dieu khien LED!");
+            return;
+        }
+
+        if (!response.ok) {
+            alert("Loi: " + (result.error || "Khong gui duoc lenh"));
+            return;
+        }
+
+        alert("Da gui lenh thanh cong!");
+
+        setTimeout(loadData, 1200);
+
+    } catch (error) {
+        alert("Khong ket noi duoc Backend!");
+    }
+}
+
+
+
+// 3. LAY LICH SU TU POSTGRESQL
+async function loadHistory() {
+
+    try {
+        const response = await fetch(API + "/api/history");
+
+        if (!response.ok) return;
+
+        const data = await response.json();
+
+        const labels = data.map(item =>
+            new Date(item.timestamp)
+                .toLocaleTimeString("vi-VN")
+        );
+
+        const temperatures = data.map(item =>
+            item.temperature
+        );
+
+        const humidities = data.map(item =>
+            item.humidity
+        );
+
+        if (chart) {
+            chart.data.labels = labels;
+            chart.data.datasets[0].data = temperatures;
+            chart.data.datasets[1].data = humidities;
+            chart.update();
+            return;
+        }
+
+        chart = new Chart(
+            document.getElementById("sensorChart"), {
+                type: "line",
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: "Nhiet do (°C)",
+                            data: temperatures,
+                            borderColor: "#ef8524",
+                            yAxisID: "temp"
+                        },
+                        {
+                            label: "Do am (%)",
+                            data: humidities,
+                            borderColor: "#1686cf",
+                            yAxisID: "hum"
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        temp: {
+                            type: "linear",
+                            position: "left"
+                        },
+                        hum: {
+                            type: "linear",
+                            position: "right",
+                            min: 0,
+                            max: 100,
+                            grid: {
+                                drawOnChartArea: false
+                            }
+                        }
+                    }
+                }
+            }
+        );
+
+    } catch (error) {
+        console.log("Loi lay lich su:", error);
+    }
+}
+
+
+// 4. TU DONG CAP NHAT
+loadData();
+loadHistory();
+
+setInterval(loadData, 3000);
+setInterval(loadHistory, 10000);
+
+</script>
+
+</body>
+</html>
